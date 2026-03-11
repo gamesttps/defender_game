@@ -1,0 +1,1733 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Defender: Aventura HTTP</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #6366f1;
+            --secondary: #8b5cf6;
+            --accent: #f59e0b;
+            --success: #10b981;
+            --danger: #ef4444;
+            --dark: #1e293b;
+            --light: #f8fafc;
+            --gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background: var(--dark);
+            min-height: 100vh;
+            overflow-x: hidden;
+            color: var(--light);
+        }
+        
+        /* Tela de Introdução */
+        .intro-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--gradient);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.5s;
+        }
+        
+        .intro-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .game-title {
+            font-size: 4rem;
+            font-weight: 700;
+            text-shadow: 3px 3px 0px rgba(0,0,0,0.2);
+            margin-bottom: 1rem;
+            animation: bounce 2s infinite;
+        }
+        
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+        
+        .subtitle {
+            font-size: 1.5rem;
+            margin-bottom: 2rem;
+            opacity: 0.9;
+        }
+        
+        .btn-start {
+            padding: 20px 60px;
+            font-size: 1.5rem;
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 600;
+            background: white;
+            color: var(--primary);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .btn-start:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.4);
+        }
+        
+        .btn-start::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.3), transparent);
+            transform: rotate(45deg);
+            transition: all 0.5s;
+        }
+        
+        .btn-start:hover::after {
+            left: 100%;
+        }
+        
+        /* Container Principal do Jogo */
+        .game-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            display: none;
+        }
+        
+        .game-container.active {
+            display: block;
+        }
+        
+        /* Barra de Progresso */
+        .progress-bar {
+            background: rgba(255,255,255,0.1);
+            border-radius: 20px;
+            padding: 10px;
+            margin-bottom: 30px;
+            display: flex;
+            gap: 10px;
+            justify-content: space-between;
+        }
+        
+        .phase-indicator {
+            flex: 1;
+            height: 40px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .phase-indicator.active {
+            background: var(--accent);
+            color: var(--dark);
+            transform: scale(1.05);
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.5);
+        }
+        
+        .phase-indicator.completed {
+            background: var(--success);
+            color: white;
+        }
+        
+        .phase-indicator::before {
+            content: attr(data-phase);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            position: absolute;
+            top: 2px;
+            opacity: 0.7;
+        }
+        
+        /* Área de Fase */
+        .phase-container {
+            background: rgba(255,255,255,0.05);
+            border-radius: 30px;
+            padding: 40px;
+            min-height: 600px;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .phase-title {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: var(--accent);
+            text-align: center;
+        }
+        
+        .phase-description {
+            text-align: center;
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+            opacity: 0.8;
+        }
+        
+        /* Personagens */
+        .characters-container {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            margin: 40px 0;
+            position: relative;
+            height: 300px;
+        }
+        
+        .character {
+            width: 150px;
+            height: 200px;
+            position: relative;
+            transition: all 0.5s;
+        }
+        
+        .character-body {
+            width: 100%;
+            height: 100%;
+            background: var(--primary);
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        .character.server .character-body {
+            background: var(--secondary);
+        }
+        
+        .character.hacker .character-body {
+            background: var(--danger);
+        }
+        
+        .character-face {
+            width: 80px;
+            height: 80px;
+            background: white;
+            border-radius: 50%;
+            margin-bottom: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        
+        .eyes {
+            display: flex;
+            gap: 15px;
+            margin-top: 10px;
+        }
+        
+        .eye {
+            width: 12px;
+            height: 12px;
+            background: var(--dark);
+            border-radius: 50%;
+            animation: blink 4s infinite;
+        }
+        
+        @keyframes blink {
+            0%, 96%, 100% { transform: scaleY(1); }
+            98% { transform: scaleY(0.1); }
+        }
+        
+        .mouth {
+            width: 30px;
+            height: 15px;
+            border-bottom: 3px solid var(--dark);
+            border-radius: 0 0 30px 30px;
+            margin-top: 5px;
+        }
+        
+        .character-label {
+            color: white;
+            font-weight: 600;
+            font-size: 1.1rem;
+        }
+        
+        /* Cadeado */
+        .lock-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+        }
+        
+        .lock {
+            width: 80px;
+            height: 100px;
+            position: relative;
+            transition: all 0.5s;
+        }
+        
+        .lock-body {
+            width: 60px;
+            height: 50px;
+            background: var(--accent);
+            border-radius: 10px;
+            position: absolute;
+            bottom: 0;
+            left: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 5px 20px rgba(245, 158, 11, 0.5);
+        }
+        
+        .lock-shackle {
+            width: 40px;
+            height: 50px;
+            border: 8px solid var(--accent);
+            border-bottom: none;
+            border-radius: 20px 20px 0 0;
+            position: absolute;
+            top: 0;
+            left: 20px;
+            transition: all 0.5s;
+            transform-origin: bottom left;
+        }
+        
+        .lock.open .lock-shackle {
+            transform: rotate(-45deg) translateY(-10px);
+        }
+        
+        .keyhole {
+            width: 12px;
+            height: 20px;
+            background: var(--dark);
+            border-radius: 6px;
+            position: relative;
+        }
+        
+        .keyhole::before {
+            content: '';
+            width: 12px;
+            height: 12px;
+            background: var(--dark);
+            border-radius: 50%;
+            position: absolute;
+            top: -6px;
+        }
+        
+        /* Mensagens */
+        .message-bubble {
+            position: absolute;
+            background: white;
+            color: var(--dark);
+            padding: 15px 25px;
+            border-radius: 20px;
+            font-weight: 600;
+            max-width: 250px;
+            opacity: 0;
+            transform: scale(0);
+            transition: all 0.3s;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+            z-index: 20;
+        }
+        
+        .message-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            border: 10px solid transparent;
+            border-top-color: white;
+        }
+        
+        .message-bubble.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .message-bubble.client {
+            top: -80px;
+            left: 50%;
+            transform: translateX(-50%) scale(0);
+        }
+        
+        .message-bubble.client.show {
+            transform: translateX(-50%) scale(1);
+        }
+        
+        .message-bubble.server {
+            bottom: -80px;
+            left: 50%;
+            transform: translateX(-50%) scale(0);
+        }
+        
+        .message-bubble.server.show {
+            transform: translateX(-50%) scale(1);
+        }
+        
+        /* Área de Jogo Interativa */
+        .game-area {
+            background: rgba(0,0,0,0.2);
+            border-radius: 20px;
+            padding: 30px;
+            margin: 20px 0;
+            min-height: 300px;
+        }
+        
+        /* Fase 1: Handshake */
+        .handshake-animation {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 100px;
+            height: 300px;
+            position: relative;
+        }
+        
+        .hand {
+            width: 100px;
+            height: 100px;
+            background: #fbbf24;
+            border-radius: 20px;
+            position: relative;
+            transition: all 0.5s;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+        
+        .hand::before {
+            content: '';
+            position: absolute;
+            width: 30px;
+            height: 60px;
+            background: #fbbf24;
+            border-radius: 15px;
+            top: -40px;
+        }
+        
+        .hand.left {
+            transform: rotate(-30deg);
+        }
+        
+        .hand.left::before {
+            left: 10px;
+        }
+        
+        .hand.right {
+            transform: rotate(30deg);
+        }
+        
+        .hand.right::before {
+            right: 10px;
+        }
+        
+        .handshake-animation.shaking .hand.left {
+            animation: shakeLeft 1s ease-in-out;
+        }
+        
+        .handshake-animation.shaking .hand.right {
+            animation: shakeRight 1s ease-in-out;
+        }
+        
+        @keyframes shakeLeft {
+            0%, 100% { transform: rotate(-30deg) translateX(0); }
+            50% { transform: rotate(-30deg) translateX(50px); }
+        }
+        
+        @keyframes shakeRight {
+            0%, 100% { transform: rotate(30deg) translateX(0); }
+            50% { transform: rotate(30deg) translateX(-50px); }
+        }
+        
+        /* Certificado */
+        .certificate {
+            width: 200px;
+            height: 140px;
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            color: var(--dark);
+            font-weight: 700;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            transform: rotate(-5deg);
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .certificate:hover {
+            transform: rotate(0deg) scale(1.1);
+        }
+        
+        .certificate-icon {
+            font-size: 3rem;
+            margin-bottom: 10px;
+        }
+        
+        /* Criptografia */
+        .crypto-container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            align-items: center;
+        }
+        
+        .message-box {
+            background: rgba(255,255,255,0.1);
+            padding: 20px;
+            border-radius: 15px;
+            width: 100%;
+            max-width: 600px;
+            border: 2px dashed rgba(255,255,255,0.3);
+        }
+        
+        .message-label {
+            font-size: 0.9rem;
+            opacity: 0.7;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        .message-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.3rem;
+            padding: 15px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            min-height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            word-break: break-all;
+        }
+        
+        .message-text.encrypted {
+            color: var(--danger);
+            text-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+        }
+        
+        .message-text.decrypted {
+            color: var(--success);
+            text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+        }
+        
+        .key-selector {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin: 20px 0;
+        }
+        
+        .key-option {
+            width: 80px;
+            height: 100px;
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 3px solid transparent;
+            position: relative;
+        }
+        
+        .key-option:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(245, 158, 11, 0.4);
+        }
+        
+        .key-option.selected {
+            border-color: var(--success);
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.5);
+        }
+        
+        .key-option.wrong {
+            border-color: var(--danger);
+            animation: shake 0.5s;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        
+        .key-icon {
+            font-size: 2rem;
+            margin-bottom: 5px;
+        }
+        
+        .key-number {
+            font-weight: 700;
+            color: var(--dark);
+        }
+        
+        /* Timer */
+        .timer-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.8);
+            padding: 15px 25px;
+            border-radius: 50px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.5rem;
+            font-weight: 700;
+            border: 2px solid var(--accent);
+            display: none;
+        }
+        
+        .timer-container.active {
+            display: block;
+        }
+        
+        .timer-container.danger {
+            border-color: var(--danger);
+            color: var(--danger);
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        /* DNS Fase */
+        .dns-map {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 40px;
+            position: relative;
+        }
+        
+        .dns-node {
+            width: 120px;
+            height: 120px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 3px solid rgba(255,255,255,0.2);
+            transition: all 0.3s;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .dns-node:hover {
+            transform: scale(1.1);
+            border-color: var(--accent);
+            box-shadow: 0 0 30px rgba(245, 158, 11, 0.3);
+        }
+        
+        .dns-node.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--dark);
+        }
+        
+        .dns-node.completed {
+            background: var(--success);
+            border-color: var(--success);
+        }
+        
+        .dns-icon {
+            font-size: 2.5rem;
+            margin-bottom: 5px;
+        }
+        
+        .dns-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-align: center;
+        }
+        
+        .dns-line {
+            position: absolute;
+            height: 4px;
+            background: rgba(255,255,255,0.2);
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: -1;
+            transition: all 0.5s;
+        }
+        
+        .dns-line.active {
+            background: var(--success);
+            box-shadow: 0 0 10px var(--success);
+        }
+        
+        /* Request/Response */
+        .packet {
+            width: 60px;
+            height: 60px;
+            background: var(--primary);
+            border-radius: 10px;
+            position: absolute;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            transition: all 1s ease-in-out;
+            box-shadow: 0 5px 20px rgba(99, 102, 241, 0.5);
+            z-index: 10;
+        }
+        
+        .packet.response {
+            background: var(--success);
+            box-shadow: 0 5px 20px rgba(16, 185, 129, 0.5);
+        }
+        
+        /* Debugging */
+        .code-debugger {
+            background: #1e1e1e;
+            border-radius: 15px;
+            padding: 20px;
+            font-family: 'JetBrains Mono', monospace;
+            overflow: hidden;
+        }
+        
+        .code-line {
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .code-line:hover {
+            background: rgba(255,255,255,0.1);
+        }
+        
+        .code-line.error {
+            background: rgba(239, 68, 68, 0.2);
+            border-left: 4px solid var(--danger);
+        }
+        
+        .code-line.success {
+            background: rgba(16, 185, 129, 0.2);
+            border-left: 4px solid var(--success);
+        }
+        
+        .line-number {
+            color: #666;
+            min-width: 30px;
+        }
+        
+        .bug-icon {
+            color: var(--danger);
+            opacity: 0;
+            transition: all 0.3s;
+        }
+        
+        .code-line.error .bug-icon {
+            opacity: 1;
+        }
+        
+        /* Parâmetros URL */
+        .url-builder {
+            background: rgba(0,0,0,0.3);
+            padding: 30px;
+            border-radius: 20px;
+            margin: 20px 0;
+        }
+        
+        .url-display {
+            background: #1e1e1e;
+            padding: 20px;
+            border-radius: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+            word-break: break-all;
+            border: 2px solid var(--primary);
+        }
+        
+        .url-part {
+            display: inline-block;
+            padding: 2px 8px;
+            margin: 2px;
+            border-radius: 5px;
+            transition: all 0.3s;
+        }
+        
+        .url-part.protocol { background: var(--primary); }
+        .url-part.domain { background: var(--secondary); }
+        .url-part.path { background: var(--accent); color: var(--dark); }
+        .url-part.param { background: var(--success); }
+        
+        .param-controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .param-input {
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.2);
+            padding: 15px;
+            border-radius: 10px;
+            color: white;
+            font-family: 'Fredoka', sans-serif;
+            font-size: 1rem;
+            transition: all 0.3s;
+        }
+        
+        .param-input:focus {
+            outline: none;
+            border-color: var(--accent);
+            background: rgba(255,255,255,0.15);
+        }
+        
+        /* Botões de Ação */
+        .action-buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 30px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 15px 30px;
+            font-family: 'Fredoka', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+        
+        .btn-success {
+            background: var(--success);
+            color: white;
+        }
+        
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+        
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        /* Feedback */
+        .feedback {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            background: white;
+            color: var(--dark);
+            padding: 40px 60px;
+            border-radius: 30px;
+            text-align: center;
+            z-index: 100;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        .feedback.show {
+            transform: translate(-50%, -50%) scale(1);
+        }
+        
+        .feedback-icon {
+            font-size: 4rem;
+            margin-bottom: 15px;
+        }
+        
+        .feedback-title {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        
+        .feedback-text {
+            font-size: 1.2rem;
+            opacity: 0.8;
+        }
+        
+        /* Confetti */
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            top: -10px;
+            animation: confetti-fall 3s linear forwards;
+            z-index: 99;
+        }
+        
+        @keyframes confetti-fall {
+            to {
+                transform: translateY(100vh) rotate(720deg);
+                opacity: 0;
+            }
+        }
+        
+        /* Hacker */
+        .hacker-zone {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100px;
+            height: 100px;
+            opacity: 0;
+            transition: all 0.5s;
+        }
+        
+        .hacker-zone.active {
+            opacity: 1;
+        }
+        
+        .hacker-character {
+            width: 80px;
+            height: 80px;
+            background: var(--danger);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            animation: float 2s ease-in-out infinite;
+            box-shadow: 0 5px 20px rgba(239, 68, 68, 0.5);
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        /* Responsivo */
+        @media (max-width: 768px) {
+            .game-title { font-size: 2.5rem; }
+            .phase-title { font-size: 1.8rem; }
+            .characters-container { flex-direction: column; height: auto; gap: 30px; }
+            .dns-map { flex-direction: column; gap: 20px; }
+            .handshake-animation { gap: 50px; }
+        }
+        
+        /* Animações de entrada */
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .slide-in-left {
+            animation: slideInLeft 0.5s ease-out;
+        }
+        
+        @keyframes slideInLeft {
+            from { opacity: 0; transform: translateX(-50px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .slide-in-right {
+            animation: slideInRight 0.5s ease-out;
+        }
+        
+        @keyframes slideInRight {
+            from { opacity: 0; transform: translateX(50px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Tela de Introdução -->
+    <div class="intro-screen" id="introScreen">
+        <div class="game-title">🌐 Web Defender</div>
+        <div class="subtitle">Aprenda HTTP/HTTPS de forma divertida!</div>
+        <button class="btn-start" onclick="startGame()">▶ Iniciar Aventura</button>
+    </div>
+    
+    <!-- Timer -->
+    <div class="timer-container" id="timer">
+        ⏱️ <span id="timerValue">30</span>s
+    </div>
+    
+    <!-- Container Principal -->
+    <div class="game-container" id="gameContainer">
+        <!-- Barra de Progresso -->
+        <div class="progress-bar">
+            <div class="phase-indicator active" data-phase="1">O que é HTTP?</div>
+            <div class="phase-indicator" data-phase="2">Web Segura</div>
+            <div class="phase-indicator" data-phase="3">DNS</div>
+            <div class="phase-indicator" data-phase="4">Req/Res</div>
+            <div class="phase-indicator" data-phase="5">Debug</div>
+            <div class="phase-indicator" data-phase="6">Parâmetros</div>
+        </div>
+        
+        <!-- Fase 1: O que é HTTP? -->
+        <div class="phase-container fade-in" id="phase1">
+            <h2 class="phase-title">🚀 Fase 1: O que é HTTP?</h2>
+            <p class="phase-description">HTTP (HyperText Transfer Protocol) é o idioma que computadores usam para conversar na web!</p>
+            
+            <div class="characters-container">
+                <div class="character client slide-in-left">
+                    <div class="character-body">
+                        <div class="character-face">
+                            <div class="eyes">
+                                <div class="eye"></div>
+                                <div class="eye"></div>
+                            </div>
+                            <div class="mouth"></div>
+                        </div>
+                        <div class="character-label">Navegador</div>
+                    </div>
+                    <div class="message-bubble client" id="msgClient1">Quero ver um site!</div>
+                </div>
+                
+                <div class="lock-container">
+                    <div class="lock" id="lock1">
+                        <div class="lock-shackle"></div>
+                        <div class="lock-body">
+                            <div class="keyhole"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="character server slide-in-right">
+                    <div class="character-body">
+                        <div class="character-face">
+                            <div class="eyes">
+                                <div class="eye"></div>
+                                <div class="eye"></div>
+                            </div>
+                            <div class="mouth"></div>
+                        </div>
+                        <div class="character-label">Servidor</div>
+                    </div>
+                    <div class="message-bubble server" id="msgServer1">Aqui está! 📄</div>
+                </div>
+            </div>
+            
+            <div class="game-area">
+                <h3 style="text-align: center; margin-bottom: 20px; color: var(--accent);">Simulação de Requisição HTTP</h3>
+                <div style="text-align: center; padding: 20px;">
+                    <p style="font-size: 1.2rem; margin-bottom: 20px;">O HTTP é como enviar uma carta pelo correio:</p>
+                    <div style="display: flex; justify-content: center; gap: 30px; flex-wrap: wrap; margin: 30px 0;">
+                        <div style="background: rgba(255,255,255,0.1); padding: 20px; border-radius: 15px; max-width: 250px;">
+                            <div style="font-size: 3rem; margin-bottom: 10px;">📨</div>
+                            <strong>Request</strong><br>
+                            <small>Navegador pede uma página</small>
+                        </div>
+                        <div style="font-size: 2rem; display: flex; align-items: center;">➡️</div>
+                        <div style="background: rgba(255,255,255,0.1); padding: 20px; border-radius: 15px; max-width: 250px;">
+                            <div style="font-size: 3rem; margin-bottom: 10px;">📬</div>
+                            <strong>Response</strong><br>
+                            <small>Servidor envia o conteúdo</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn btn-primary" onclick="simulateHTTP()">🎬 Simular Comunicação</button>
+                <button class="btn btn-success" onclick="nextPhase()" id="btnNext1" disabled>Próxima Fase ➡️</button>
+            </div>
+        </div>
+        
+        <!-- Fase 2: HTTPS - Web Segura -->
+        <div class="phase-container" id="phase2" style="display: none;">
+            <h2 class="phase-title">🔒 Fase 2: A Web Segura - HTTPS</h2>
+            <p class="phase-description">HTTPS adiciona uma camada de segurança com criptografia! Observe o "Handshake" (aperto de mão).</p>
+            
+            <div class="characters-container">
+                <div class="character client">
+                    <div class="character-body">
+                        <div class="character-face">
+                            <div class="eyes">
+                                <div class="eye"></div>
+                                <div class="eye"></div>
+                            </div>
+                            <div class="mouth"></div>
+                        </div>
+                        <div class="character-label">Cliente</div>
+                    </div>
+                    <div class="message-bubble client" id="msgClient2">Olá! Quero conexão segura 🔐</div>
+                </div>
+                
+                <div class="lock-container">
+                    <div class="lock" id="lock2">
+                        <div class="lock-shackle"></div>
+                        <div class="lock-body">
+                            <div class="keyhole"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="hacker-zone" id="hackerZone">
+                    <div class="hacker-character">👨‍💻</div>
+                    <div style="text-align: center; margin-top: 10px; font-size: 0.8rem; color: var(--danger);">Hacker</div>
+                </div>
+                
+                <div class="character server">
+                    <div class="character-body">
+                        <div class="character-face">
+                            <div class="eyes">
+                                <div class="eye"></div>
+                                <div class="eye"></div>
+                            </div>
+                            <div class="mouth"></div>
+                        </div>
+                        <div class="character-label">Servidor</div>
+                    </div>
+                    <div class="message-bubble server" id="msgServer2">Aqui está meu Certificado! 📜</div>
+                </div>
+            </div>
+            
+            <div class="game-area">
+                <h3 style="text-align: center; margin-bottom: 20px; color: var(--accent);">O Handshake de Segurança</h3>
+                <div class="handshake-animation" id="handshakeAnim">
+                    <div class="hand left">🤝</div>
+                    <div class="certificate" id="certificate" onclick="validateCertificate()" style="display: none;">
+                        <div class="certificate-icon">📜</div>
+                        <div>Certificado SSL</div>
+                        <small style="font-size: 0.7rem;">Clique para validar</small>
+                    </div>
+                    <div class="hand right">🤝</div>
+                </div>
+                
+                <div id="cryptoChallenge" style="display: none; margin-top: 30px;">
+                    <h4 style="text-align: center; margin-bottom: 20px; color: var(--danger);">⚠️ Desafio: Descriptografar a Mensagem!</h4>
+                    <div class="crypto-container">
+                        <div class="message-box">
+                            <div class="message-label">Mensagem Interceptada pelo Hacker</div>
+                            <div class="message-text encrypted" id="encryptedMsg">XyZ#9$mKpL@2024!</div>
+                        </div>
+                        
+                        <div style="font-size: 2rem; margin: 10px 0;">⬇️</div>
+                        
+                        <div style="text-align: center; margin: 20px 0;">
+                            <p>Escolha a chave correta para descriptografar:</p>
+                            <div class="key-selector" id="keySelector">
+                                <div class="key-option" onclick="tryKey(1, false)">
+                                    <div class="key-icon">🔑</div>
+                                    <div class="key-number">#128</div>
+                                </div>
+                                <div class="key-option" onclick="tryKey(2, true)">
+                                    <div class="key-icon">🔑</div>
+                                    <div class="key-number">#256</div>
+                                </div>
+                                <div class="key-option" onclick="tryKey(3, false)">
+                                    <div class="key-icon">🔑</div>
+                                    <div class="key-number">#64</div>
+                                </div>
+                                <div class="key-option" onclick="tryKey(4, false)">
+                                    <div class="key-icon">🔑</div>
+                                    <div class="key-number">#512</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="message-box" id="decryptedBox" style="display: none;">
+                            <div class="message-label">Mensagem Original</div>
+                            <div class="message-text decrypted">SENHA_SEGURA_123</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn btn-primary" onclick="startHandshake()" id="btnHandshake">🤝 Iniciar Handshake</button>
+                <button class="btn btn-success" onclick="nextPhase()" id="btnNext2" disabled>Próxima Fase ➡️</button>
+            </div>
+        </div>
+        
+        <!-- Fase 3: DNS -->
+        <div class="phase-container" id="phase3" style="display: none;">
+            <h2 class="phase-title">🗺️ Fase 3: Endereços e Domínios na Web</h2>
+            <p class="phase-description">O DNS (Domain Name System) traduz nomes amigáveis em endereços IP!</p>
+            
+            <div class="game-area">
+                <h3 style="text-align: center; margin-bottom: 30px; color: var(--accent);">Rota do DNS - Clique nos nós em ordem!</h3>
+                <div class="dns-map" id="dnsMap">
+                    <div class="dns-line" style="left: 15%; width: 20%;" id="line1"></div>
+                    <div class="dns-line" style="left: 40%; width: 20%;" id="line2"></div>
+                    <div class="dns-line" style="left: 65%; width: 20%;" id="line3"></div>
+                    
+                    <div class="dns-node" onclick="activateDNS(1)" id="dns1">
+                        <div class="dns-icon">💻</div>
+                        <div class="dns-label">Seu PC</div>
+                    </div>
+                    
+                    <div class="dns-node" onclick="activateDNS(2)" id="dns2">
+                        <div class="dns-icon">📚</div>
+                        <div class="dns-label">DNS Local</div>
+                    </div>
+                    
+                    <div class="dns-node" onclick="activateDNS(3)" id="dns3">
+                        <div class="dns-icon">🌐</div>
+                        <div class="dns-label">DNS Root</div>
+                    </div>
+                    
+                    <div class="dns-node" onclick="activateDNS(4)" id="dns4">
+                        <div class="dns-icon">🎯</div>
+                        <div class="dns-label">Servidor</div>
+                    </div>
+                </div>
+                
+                <div style="background: rgba(0,0,0,0.3); padding: 20px; border-radius: 15px; margin-top: 30px; text-align: center;">
+                    <div style="font-size: 1.3rem; margin-bottom: 15px;">
+                        <span style="color: var(--accent);">google.com</span> 
+                        <span style="margin: 0 10px;">➡️</span> 
+                        <span style="color: var(--success); font-family: monospace;">142.250.80.46</span>
+                    </div>
+                    <p style="opacity: 0.8;">O DNS traduz nomes de domínio em endereços IP numéricos!</p>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn btn-success" onclick="nextPhase()" id="btnNext3" disabled>Próxima Fase ➡️</button>
+            </div>
+        </div>
+        
+        <!-- Fase 4: Request/Response -->
+        <div class="phase-container" id="phase4" style="display: none;">
+            <h2 class="phase-title">📡 Fase 4: O Cliente Pede e o Servidor Responde</h2>
+            <p class="phase-description">Veja como os pacotes de dados viajam entre cliente e servidor!</p>
+            
+            <div class="characters-container" style="height: 400px;">
+                <div class="character client" style="position: relative;">
+                    <div class="character-body">
+                        <div class="character-face">
+                            <div class="eyes">
+                                <div class="eye"></div>
+                                <div class="eye"></div>
+                            </div>
+                            <div class="mouth"></div>
+                        </div>
+                        <div class="character-label">Cliente</div>
+                    </div>
+                    <div style="margin-top: 20px; text-align: center;">
+                        <div style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; font-size: 0.9rem;">
+                            <strong>Métodos HTTP:</strong><br>
+                            <span style="color: var(--success);">GET</span> - Buscar<br>
+                            <span style="color: var(--accent);">POST</span> - Enviar<br>
+                            <span style="color: var(--danger);">DELETE</span> - Apagar
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="flex: 1; position: relative; height: 100%;" id="packetArea">
+                    <!-- Pacotes serão animados aqui -->
+                </div>
+                
+                <div class="character server" style="position: relative;">
+                    <div class="character-body">
+                        <div class="character-face">
+                            <div class="eyes">
+                                <div class="eye"></div>
+                                <div class="eye"></div>
+                            </div>
+                            <div class="mouth"></div>
+                        </div>
+                        <div class="character-label">Servidor</div>
+                    </div>
+                    <div style="margin-top: 20px; text-align: center;">
+                        <div style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; font-size: 0.9rem;">
+                            <strong>Status Codes:</strong><br>
+                            <span style="color: var(--success);">200 OK</span><br>
+                            <span style="color: var(--accent);">404 Not Found</span><br>
+                            <span style="color: var(--danger);">500 Error</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn btn-primary" onclick="sendRequest('GET')">📤 Enviar GET</button>
+                <button class="btn btn-primary" onclick="sendRequest('POST')">📦 Enviar POST</button>
+                <button class="btn btn-primary" onclick="sendRequest('ERROR')">❌ Simular Erro</button>
+                <button class="btn btn-success" onclick="nextPhase()" id="btnNext4" disabled>Próxima Fase ➡️</button>
+            </div>
+        </div>
+        
+        <!-- Fase 5: Debugging -->
+        <div class="phase-container" id="phase5" style="display: none;">
+            <h2 class="phase-title">🐛 Fase 5: Depurando Requisições HTTP</h2>
+            <p class="phase-description">Encontre e corrija os bugs no código HTTP!</p>
+            
+            <div class="game-area">
+                <h3 style="text-align: center; margin-bottom: 20px; color: var(--accent);">Encontre os 3 erros no código:</h3>
+                <div class="code-debugger" id="codeDebugger">
+                    <div class="code-line" onclick="checkLine(this, false)">
+                        <span class="line-number">1</span>
+                        <span>const http = require('http');</span>
+                        <span class="bug-icon">🐛</span>
+                    </div>
+                    <div class="code-line error" onclick="checkLine(this, true)">
+                        <span class="line-number">2</span>
+                        <span>server.listen(80); // Porta incorreta para HTTPS</span>
+                        <span class="bug-icon">🐛</span>
+                    </div>
+                    <div class="code-line" onclick="checkLine(this, false)">
+                        <span class="line-number">3</span>
+                        <span>app.get('/', (req, res) => {</span>
+                        <span class="bug-icon">🐛</span>
+                    </div>
+                    <div class="code-line error" onclick="checkLine(this, true)">
+                        <span class="line-number">4</span>
+                        <span>res.send('Hello'); // Falta status code</span>
+                        <span class="bug-icon">🐛</span>
+                    </div>
+                    <div class="code-line" onclick="checkLine(this, false)">
+                        <span class="line-number">5</span>
+                        <span>});</span>
+                        <span class="bug-icon">🐛</span>
+                    </div>
+                    <div class="code-line error" onclick="checkLine(this, true)">
+                        <span class="line-number">6</span>
+                        <span>// Falta tratamento de erro 404</span>
+                        <span class="bug-icon">🐛</span>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 20px; text-align: center;">
+                    <p>Erros encontrados: <span id="bugsFound" style="color: var(--accent); font-size: 1.5rem; font-weight: 700;">0</span> / 3</p>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn btn-success" onclick="nextPhase()" id="btnNext5" disabled>Próxima Fase ➡️</button>
+            </div>
+        </div>
+        
+        <!-- Fase 6: Parâmetros -->
+        <div class="phase-container" id="phase6" style="display: none;">
+            <h2 class="phase-title">🔗 Fase 6: Parâmetros de Requisição e Resposta</h2>
+            <p class="phase-description">Monte uma URL completa com parâmetros de query!</p>
+            
+            <div class="game-area">
+                <div class="url-builder">
+                    <div class="message-label" style="margin-bottom: 10px;">URL Montada:</div>
+                    <div class="url-display" id="urlDisplay">
+                        <span class="url-part protocol">https://</span>
+                        <span class="url-part domain" id="urlDomain">exemplo.com</span>
+                        <span class="url-part path" id="urlPath">/buscar</span>
+                        <span id="urlParams"></span>
+                    </div>
+                    
+                    <div class="param-controls">
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; opacity: 0.8;">Domínio:</label>
+                            <select class="param-input" onchange="updateURL()" id="selectDomain">
+                                <option value="google.com">google.com</option>
+                                <option value="github.com">github.com</option>
+                                <option value="kimi.com">kimi.com</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; opacity: 0.8;">Caminho:</label>
+                            <select class="param-input" onchange="updateURL()" id="selectPath">
+                                <option value="/search">/search</option>
+                                <option value="/api/users">/api/users</option>
+                                <option value="/products">/products</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; opacity: 0.8;">Parâmetro 1:</label>
+                            <input type="text" class="param-input" placeholder="q=javascript" oninput="updateURL()" id="param1">
+                        </div>
+                        
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; opacity: 0.8;">Parâmetro 2:</label>
+                            <input type="text" class="param-input" placeholder="limit=10" oninput="updateURL()" id="param2">
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 30px; background: rgba(0,0,0,0.3); padding: 20px; border-radius: 15px;">
+                        <h4 style="margin-bottom: 15px; color: var(--accent);">📊 Preview da Resposta:</h4>
+                        <div id="responsePreview" style="font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; background: #1e1e1e; padding: 15px; border-radius: 10px; min-height: 100px;">
+                            <span style="color: #6b7280;">// Aguardando envio da requisição...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn btn-primary" onclick="sendFinalRequest()">🚀 Enviar Requisição</button>
+                <button class="btn btn-success" onclick="finishGame()" id="btnFinish" disabled>🎉 Completar Jogo!</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Feedback Modal -->
+    <div class="feedback" id="feedback">
+        <div class="feedback-icon" id="feedbackIcon">🎉</div>
+        <div class="feedback-title" id="feedbackTitle">Parabéns!</div>
+        <div class="feedback-text" id="feedbackText">Você completou a fase!</div>
+    </div>
+    
+    <script>
+        let currentPhase = 1;
+        let timerInterval;
+        let timeLeft;
+        
+        function startGame() {
+            document.getElementById('introScreen').classList.add('hidden');
+            setTimeout(() => {
+                document.getElementById('introScreen').style.display = 'none';
+                document.getElementById('gameContainer').classList.add('active');
+            }, 500);
+        }
+        
+        function showFeedback(icon, title, text, callback) {
+            const feedback = document.getElementById('feedback');
+            document.getElementById('feedbackIcon').textContent = icon;
+            document.getElementById('feedbackTitle').textContent = title;
+            document.getElementById('feedbackText').textContent = text;
+            
+            feedback.classList.add('show');
+            
+            if (title.includes('Parabéns') || title.includes('Excelente')) {
+                createConfetti();
+            }
+            
+            setTimeout(() => {
+                feedback.classList.remove('show');
+                if (callback) callback();
+            }, 2000);
+        }
+        
+        function createConfetti() {
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.background = ['#f59e0b', '#10b981', '#6366f1', '#ef4444', '#8b5cf6'][Math.floor(Math.random() * 5)];
+                confetti.style.animationDuration = (Math.random() * 2 + 2) + 's';
+                document.body.appendChild(confetti);
+                setTimeout(() => confetti.remove(), 4000);
+            }
+        }
+        
+        // Fase 1: HTTP Básico
+        function simulateHTTP() {
+            const msgClient = document.getElementById('msgClient1');
+            const msgServer = document.getElementById('msgServer1');
+            const lock = document.getElementById('lock1');
+            
+            msgClient.classList.add('show');
+            
+            setTimeout(() => {
+                lock.classList.add('open');
+                msgClient.classList.remove('show');
+                msgServer.classList.add('show');
+                
+                setTimeout(() => {
+                    msgServer.classList.remove('show');
+                    lock.classList.remove('open');
+                    document.getElementById('btnNext1').disabled = false;
+                    showFeedback('✅', 'Entendido!', 'HTTP é o protocolo de comunicação básico da web!');
+                }, 1500);
+            }, 1500);
+        }
+        
+        // Fase 2: HTTPS e Handshake
+        function startHandshake() {
+            const btn = document.getElementById('btnHandshake');
+            btn.disabled = true;
+            
+            const msgClient = document.getElementById('msgClient2');
+            const msgServer = document.getElementById('msgServer2');
+            const handshakeAnim = document.getElementById('handshakeAnim');
+            const certificate = document.getElementById('certificate');
+            const lock = document.getElementById('lock2');
+            
+            // Mostrar hacker
+            document.getElementById('hackerZone').classList.add('active');
+            
+            msgClient.classList.add('show');
+            
+            setTimeout(() => {
+                msgClient.classList.remove('show');
+                handshakeAnim.classList.add('shaking');
+                
+                setTimeout(() => {
+                    handshakeAnim.classList.remove('shaking');
+                    certificate.style.display = 'block';
+                    msgServer.classList.add('show');
+                    
+                    setTimeout(() => {
+                        msgServer.classList.remove('show');
+                    }, 2000);
+                }, 1000);
+            }, 1500);
+        }
+        
+        function validateCertificate() {
+            document.getElementById('certificate').style.border = '4px solid #10b981';
+            document.getElementById('certificate').style.boxShadow = '0 0 30px rgba(16, 185, 129, 0.5)';
+            document.getElementById('lock2').classList.add('open');
+            
+            showFeedback('🔐', 'Certificado Válido!', 'Agora prove que consegue ler a mensagem criptografada...');
+            
+            setTimeout(() => {
+                document.getElementById('cryptoChallenge').style.display = 'block';
+                document.getElementById('cryptoChallenge').scrollIntoView({ behavior: 'smooth' });
+                startTimer(30, () => {
+                    showFeedback('⏰', 'Tempo Esgotado!', 'Tente novamente!');
+                    location.reload();
+                });
+            }, 1000);
+        }
+        
+        function tryKey(keyNum, isCorrect) {
+            const options = document.querySelectorAll('.key-option');
+            options.forEach(opt => opt.classList.remove('selected', 'wrong'));
+            
+            if (isCorrect) {
+                event.target.closest('.key-option').classList.add('selected');
+                document.getElementById('encryptedMsg').textContent = 'SENHA_SEGURA_123';
+                document.getElementById('encryptedMsg').classList.remove('encrypted');
+                document.getElementById('encryptedMsg').classList.add('decrypted');
+                document.getElementById('decryptedBox').style.display = 'block';
+                document.getElementById('hackerZone').classList.remove('active');
+                stopTimer();
+                
+                showFeedback('🎉', 'Excelente!', 'Você descriptografou com sucesso!');
+                document.getElementById('btnNext2').disabled = false;
+            } else {
+                event.target.closest('.key-option').classList.add('wrong');
+                showFeedback('❌', 'Chave Errada!', 'Tente outra chave...');
+            }
+        }
+        
+        // Fase 3: DNS
+        let dnsStep = 0;
+        function activateDNS(step) {
+            if (step !== dnsStep + 1) return;
+            
+            dnsStep++;
+            document.getElementById('dns' + step).classList.add('active');
+            
+            if (step > 1) {
+                document.getElementById('line' + (step - 1)).classList.add('active');
+            }
+            
+            if (step === 4) {
+                document.querySelectorAll('.dns-node').forEach(node => {
+                    node.classList.remove('active');
+                    node.classList.add('completed');
+                });
+                showFeedback('🌐', 'DNS Resolvido!', 'Domínio traduzido para IP!');
+                document.getElementById('btnNext3').disabled = false;
+            }
+        }
+        
+        // Fase 4: Request/Response
+        function sendRequest(type) {
+            const area = document.getElementById('packetArea');
+            const packet = document.createElement('div');
+            packet.className = 'packet';
+            packet.textContent = type === 'GET' ? '📤' : type === 'POST' ? '📦' : '❌';
+            
+            area.appendChild(packet);
+            
+            // Animação de ida
+            packet.style.left = '0%';
+            packet.style.top = '50%';
+            
+            setTimeout(() => {
+                packet.style.left = '100%';
+                packet.style.transform = 'translateX(-100%)';
+            }, 100);
+            
+            setTimeout(() => {
+                // Resposta
+                packet.classList.add('response');
+                packet.textContent = type === 'GET' ? '✅200' : type === 'POST' ? '✅201' : '❌500';
+                
+                // Volta
+                packet.style.left = '0%';
+                packet.style.transform = 'translateX(0)';
+                
+                setTimeout(() => {
+                    packet.remove();
+                    if (type !== 'ERROR') {
+                        document.getElementById('btnNext4').disabled = false;
+                        showFeedback('📡', 'Requisição Completa!', 'Status: ' + (type === 'GET' ? '200 OK' : '201 Created'));
+                    } else {
+                        showFeedback('💥', 'Erro 500!', 'Erro interno do servidor!');
+                    }
+                }, 1000);
+            }, 1100);
+        }
+        
+        // Fase 5: Debugging
+        let bugsFound = 0;
+        function checkLine(element, hasBug) {
+            if (element.classList.contains('success')) return;
+            
+            if (hasBug) {
+                element.classList.remove('error');
+                element.classList.add('success');
+                bugsFound++;
+                document.getElementById('bugsFound').textContent = bugsFound;
+                
+                if (bugsFound === 3) {
+                    showFeedback('🐛', 'Debug Concluído!', 'Todos os bugs foram corrigidos!');
+                    document.getElementById('btnNext5').disabled = false;
+                }
+            } else {
+                element.style.animation = 'shake 0.5s';
+                setTimeout(() => element.style.animation = '', 500);
+            }
+        }
+        
+        // Fase 6: Parâmetros URL
+        function updateURL() {
+            const domain = document.getElementById('selectDomain').value;
+            const path = document.getElementById('selectPath').value;
+            const param1 = document.getElementById('param1').value;
+            const param2 = document.getElementById('param2').value;
+            
+            document.getElementById('urlDomain').textContent = domain;
+            document.getElementById('urlPath').textContent = path;
+            
+            let params = '';
+            if (param1 || param2) {
+                params = '?';
+                if (param1) params += param1;
+                if (param1 && param2) params += '&';
+                if (param2) params += param2;
+            }
+            
+            const paramsContainer = document.getElementById('urlParams');
+            if (params) {
+                paramsContainer.innerHTML = `<span class="url-part param">${params}</span>`;
+            } else {
+                paramsContainer.innerHTML = '';
+            }
+        }
+        
+        function sendFinalRequest() {
+            const preview = document.getElementById('responsePreview');
+            const domain = document.getElementById('selectDomain').value;
+            
+            preview.innerHTML = `
+                <div style="color: var(--success);">HTTP/1.1 200 OK</div>
+                <div style="color: #6b7280; margin: 10px 0;">Content-Type: application/json</div>
+                <div style="color: #fff;">{</div>
+                <div style="margin-left: 20px; color: #93c5fd;">"status": "success",</div>
+                <div style="margin-left: 20px; color: #93c5fd;">"server": "${domain}",</div>
+                <div style="margin-left: 20px; color: #93c5fd;">"data": [...]</div>
+                <div style="color: #fff;">}</div>
+            `;
+            
+            document.getElementById('btnFinish').disabled = false;
+            showFeedback('🚀', 'Requisição Enviada!', 'Resposta recebida com sucesso!');
+        }
+        
+        function finishGame() {
+            showFeedback('🏆', 'Parabéns!', 'Você completou todas as fases do Web Defender!', () => {
+                location.reload();
+            });
+        }
+        
+        // Timer
+        function startTimer(seconds, onComplete) {
+            timeLeft = seconds;
+            const timerEl = document.getElementById('timer');
+            const timerValue = document.getElementById('timerValue');
+            
+            timerEl.classList.add('active');
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerValue.textContent = timeLeft;
+                
+                if (timeLeft <= 10) {
+                    timerEl.classList.add('danger');
+                }
+                
+                if (timeLeft <= 0) {
+                    stopTimer();
+                    onComplete();
+                }
+            }, 1000);
+        }
+        
+        function stopTimer() {
+            clearInterval(timerInterval);
+            document.getElementById('timer').classList.remove('active', 'danger');
+        }
+        
+        // Navegação entre fases
+        function nextPhase() {
+            document.getElementById('phase' + currentPhase).style.display = 'none';
+            document.querySelectorAll('.phase-indicator')[currentPhase - 1].classList.remove('active');
+            document.querySelectorAll('.phase-indicator')[currentPhase - 1].classList.add('completed');
+            
+            currentPhase++;
+            
+            if (currentPhase <= 6) {
+                document.getElementById('phase' + currentPhase).style.display = 'block';
+                document.querySelectorAll('.phase-indicator')[currentPhase - 1].classList.add('active');
+                document.getElementById('phase' + currentPhase).classList.add('fade-in');
+            }
+        }
+    </script>
+</body>
+</html>
